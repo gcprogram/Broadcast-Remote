@@ -24,6 +24,7 @@ import java.util.List;
  * profile. The list of remotes is loaded once from the Flipper-IRDB and kept; only the picked file is downloaded.
  */
 public class IrCatalogActivity extends Activity {
+    static final String EXTRA_ADD_TO_ACTIVE = "addToActive";   // pick keys of a remote and add them to the active profile
     static final String EXTRA_FOLDER = "folder";            // open in this folder, for example "LED_Lighting/Airivo/"
     private static final int SEARCH_LIMIT = 300;
 
@@ -37,6 +38,7 @@ public class IrCatalogActivity extends Activity {
     private Button findBrand;
     private String findClass = "";                        // device type the manufacturer search runs in, e.g. "LED_Lighting/"
     private boolean busy;
+    private boolean addToActive;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -87,6 +89,18 @@ public class IrCatalogActivity extends Activity {
 
         if (!Controller.irAvailable(this)) {
             Toast.makeText(this, "This phone has no infrared emitter: you can add remotes, but not send with them.", Toast.LENGTH_LONG).show();
+        }
+        addToActive = getIntent().getBooleanExtra(EXTRA_ADD_TO_ACTIVE, false);
+        if (addToActive) {
+            Profile active = Controller.get(this).profile();
+            if (active == null || !active.isIr()) {
+                Toast.makeText(this, "Please choose an infrared profile first", Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+            help.setText("Pick a remote of the same device: you then choose which of its keys are added to the profile \"" + active.name + "\". Source: "
+                    + IrCatalog.SOURCE + ".");
+            findBrand.setVisibility(View.GONE);
         }
         String start = getIntent().getStringExtra(EXTRA_FOLDER);
         if (start != null) folder = start;
@@ -159,7 +173,7 @@ public class IrCatalogActivity extends Activity {
         } else if (folder.indexOf('/') > 0) {
             findClass = folder.substring(0, folder.indexOf('/') + 1);
         }
-        findBrand.setVisibility(!findClass.isEmpty() && !findClass.startsWith("_") ? View.VISIBLE : View.GONE);
+        findBrand.setVisibility(!addToActive && !findClass.isEmpty() && !findClass.startsWith("_") ? View.VISIBLE : View.GONE);
         if (!findClass.isEmpty()) findBrand.setText("Find the manufacturer by its power key (" + findClass.replace("/", "").replace('_', ' ') + ")");
         List<String> labels = new ArrayList<>();
         for (IrCatalog.Item i : shown) labels.add(i.folder ? "📁  " + i.label : i.label);
@@ -196,9 +210,67 @@ public class IrCatalogActivity extends Activity {
                     return;
                 }
                 note.setText(paths.size() + " remotes in the list.");
-                offer(path, IrCatalog.buildProfile(IrCatalog.defaultName(path), path, FlipperIr.parse(body)));
+                if (addToActive) offerKeys(FlipperIr.parse(body));
+                else offer(path, IrCatalog.buildProfile(IrCatalog.defaultName(path), path, FlipperIr.parse(body)));
             });
         }).start();
+    }
+
+    /** Lets the user choose which keys of the downloaded remote are added to the active profile (keys it has already are not offered). */
+    private void offerKeys(List<FlipperIr.Entry> entries) {
+        final Profile p = Controller.get(this).profile();
+        final List<FlipperIr.Entry> usable = new ArrayList<>();
+        int known = 0;
+        for (FlipperIr.Entry e : entries) {
+            if (e.ir == null) continue;
+            boolean has = false;
+            for (Profile.Btn b : p.buttons) {
+                if (b.ir != null && java.util.Arrays.equals(b.ir.pattern(false), e.ir.pattern(false))) {
+                    has = true;
+                    break;
+                }
+            }
+            if (has) known++;
+            else usable.add(e);
+        }
+        if (usable.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("Nothing new")
+                    .setMessage("This remote has no key the profile does not have already (" + known + " keys are the same).")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        final String[] names = new String[usable.size()];
+        final boolean[] checked = new boolean[usable.size()];
+        for (int i = 0; i < names.length; i++) names[i] = usable.get(i).name;
+        new AlertDialog.Builder(this).setTitle("Add keys (" + usable.size() + " new, " + known + " the same)")
+                .setMultiChoiceItems(names, checked, (d, which, on) -> checked[which] = on)
+                .setPositiveButton("Add", (d, w) -> {
+                    int n = 0;
+                    for (int i = 0; i < usable.size(); i++) {
+                        if (!checked[i]) continue;
+                        int code = p.freeLowCode();
+                        if (code < 0) {
+                            Toast.makeText(this, "The profile is full (200 buttons)", Toast.LENGTH_LONG).show();
+                            break;
+                        }
+                        String label = usable.get(i).name.trim().replaceAll("\\s+", "_");
+                        String unique = label;
+                        for (int k = 2; labelUsed(p, unique); k++) unique = label + "_" + k;
+                        Profile.Btn b = new Profile.Btn(code, unique, "");
+                        b.ir = usable.get(i).ir;
+                        p.buttons.add(b);
+                        n++;
+                    }
+                    if (n > 0) ProfileStore.saveActive(this, p);
+                    Toast.makeText(this, n + " keys added", Toast.LENGTH_LONG).show();
+                    if (n > 0) finish();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private static boolean labelUsed(Profile p, String label) {
+        for (Profile.Btn b : p.buttons) if (b.label.equalsIgnoreCase(label)) return true;
+        return false;
     }
 
     private void offer(String path, IrCatalog.Result r) {

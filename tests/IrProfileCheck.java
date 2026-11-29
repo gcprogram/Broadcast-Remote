@@ -84,6 +84,23 @@ public class IrProfileCheck {
         List<String> led = new ArrayList<>(Arrays.asList("LED_Lighting/Airivo/A.ir", "LED_Lighting/Airivo/B.ir", "LED_Lighting/Zed/Z.ir", "LED_Lighting/Top.ir", "TVs/Sony/S.ir"));
         check(IrCatalog.manufacturers(led, "LED_Lighting/").size() == 2 && IrCatalog.filesBelow(led, "LED_Lighting/Airivo/").size() == 2, "manufacturers");
 
+        // key search: other commands of the same protocol and address
+        Ir lg = Ir.of("NEC", 4, 0x08);
+        Ir lgInput = lg.withScanCommand(0x0b);
+        check(lgInput.protocol.equals("NEC") && lgInput.address == 4 && lgInput.command == 0x0b, "scan NEC");
+        check(!Arrays.equals(lg.pattern(false), lgInput.pattern(false)), "scan changes the pattern");
+        check(Ir.scanMax("NEC") == 0xff && Ir.scanMax("RC5") == 0x3f && Ir.scanMax("SIRC") == 0x7f, "scan limits");
+        Ir ext = Ir.of("NECext", 0xfb04, 0xe51a).withScanCommand(0x1b);
+        check(ext.command == 0xe41b, "NECext keeps the complement " + Long.toHexString(ext.command));
+        Ir plainExt = Ir.of("NECext", 0xfb04, 0x1234).withScanCommand(0x56);
+        check(plainExt.command == 0x1256, "NECext keeps a high byte that is no complement " + Long.toHexString(plainExt.command));
+        for (int c = 0; c <= Ir.scanMax("RC5"); c++) Ir.of("RC5", 5, 0).withScanCommand(c);   // every scan value is valid
+        Profile full = new Profile();
+        check(full.freeLowCode() == 0, "first free code");
+        full.buttons.add(new Profile.Btn(0, "a", ""));
+        full.buttons.add(new Profile.Btn(2, "b", ""));
+        check(full.freeLowCode() == 1, "gap is reused");
+
         // the real tree answer of the GitHub API, if given
         if (args.length > 0) {
             String tree = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(args[0])), "UTF-8");

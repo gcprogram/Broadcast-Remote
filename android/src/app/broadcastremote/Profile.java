@@ -146,6 +146,12 @@ final class Profile {
         return null;
     }
 
+    /** An unused code for a new infrared key (counted up from 00, below the codes macros use); -1 if there are 200 buttons already. */
+    int freeLowCode() {
+        for (int c = 0; c < 200; c++) if (!hasButton(c)) return c;
+        return -1;
+    }
+
     /** An unused code for a new macro button (counted down from 0xff, never the off code); -1 if every code is taken. */
     int freeCode() {
         for (int c = 255; c >= 0; c--) {

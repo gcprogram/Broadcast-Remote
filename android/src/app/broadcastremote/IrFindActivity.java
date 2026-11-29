@@ -34,12 +34,14 @@ public class IrFindActivity extends Activity {
     static final String EXTRA_CLASS = "class";
     private static final int[] SPEEDS = {2, 3, 5};
     private static final int FILES_PER_BRAND = 4;            // remotes of a manufacturer tried to find a power key
+    private static final int KEYS_PER_BRAND = 2;             // different power codes of one manufacturer that are sent
+    private static final long GAP_MS = 1100;                 // pause between two signals (off, then on shows a reaction in any state)
 
     /** What is sent for a manufacturer. */
     private static final class Candidate {
         String file = "";
         String button = "";
-        Ir ir;                                                // null: this manufacturer has no usable power key
+        final List<Ir> signals = new ArrayList<>();           // sent one after the other; empty: no usable power key
     }
 
     private String classFolder = "";
@@ -53,6 +55,7 @@ public class IrFindActivity extends Activity {
     private final ExecutorService irThread = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Handler timer = new Handler(Looper.getMainLooper());      // only the automatic steps
+    private final Handler gap = new Handler(Looper.getMainLooper());        // the pauses inside one manufacturer's signals
 
     private int cur = -1;
     private int generation;
@@ -162,6 +165,7 @@ public class IrFindActivity extends Activity {
         super.onDestroy();
         ui.removeCallbacksAndMessages(null);
         timer.removeCallbacksAndMessages(null);
+        gap.removeCallbacksAndMessages(null);
         net.shutdownNow();
         irThread.shutdownNow();
     }
@@ -211,12 +215,13 @@ public class IrFindActivity extends Activity {
     }
 
     private void sendAgain() {
-        if (shown != null && shown.ir != null) transmit(shown.ir);
+        if (shown != null) transmitAll(shown);
     }
 
     /** Shows the manufacturer `index` and sends its power key; manufacturers without one are skipped in the same direction. */
     private void go(int index, final int direction) {
         timer.removeCallbacksAndMessages(null);
+        gap.removeCallbacksAndMessages(null);
         final int gen = ++generation;
         if (index < 0 || index >= brands.size()) {
             stopAuto();
@@ -237,7 +242,7 @@ public class IrFindActivity extends Activity {
                 noteView.setText("Download failed. Check the internet connection and tap Next.");
                 return;
             }
-            if (c.ir == null) {
+            if (c.signals.isEmpty()) {
                 go(here + direction, direction);
                 return;
             }
@@ -245,8 +250,9 @@ public class IrFindActivity extends Activity {
             if (history.isEmpty() || history.get(history.size() - 1) != here) history.add(here);
             infoView.setText("Sent: " + c.button + "  (remote " + c.file + ")");
             noteView.setText("");
-            transmit(c.ir);
-            if (auto) timer.postDelayed(() -> go(here + 1, 1), SPEEDS[speed] * 1000L);
+            transmitAll(c);
+            long wait = Math.max(SPEEDS[speed] * 1000L, c.signals.size() * GAP_MS + 1500);
+            if (auto) timer.postDelayed(() -> go(here + 1, 1), wait);
             if (here + direction >= 0 && here + direction < brands.size()) request(here + direction, null);   // load the next one ahead
         });
     }
@@ -269,14 +275,29 @@ public class IrFindActivity extends Activity {
             Candidate found = new Candidate();
             boolean failed = false;
             try {
-                for (int i = 0; i < files.size() && i < FILES_PER_BRAND && found.ir == null; i++) {
-                    FlipperIr.Entry power = IrCatalog.findPower(FlipperIr.parse(IrCatalog.file(files.get(i))));
-                    if (power != null) {
-                        found.ir = power.ir;
-                        found.button = power.name;
-                        String f = files.get(i);
-                        found.file = f.substring(f.lastIndexOf('/') + 1).replaceAll("\\.ir$", "").replace('_', ' ');
+                int keys = 0;
+                for (int i = 0; i < files.size() && i < FILES_PER_BRAND && keys < KEYS_PER_BRAND; i++) {
+                    List<FlipperIr.Entry> entries = FlipperIr.parse(IrCatalog.file(files.get(i)));
+                    FlipperIr.Entry power = IrCatalog.findPower(entries);
+                    if (power == null) continue;
+                    // a plain "on" key does nothing when the device is on already: send "off" first, then "on"
+                    FlipperIr.Entry off = IrCatalog.isToggle(power) ? null : IrCatalog.findOff(entries);
+                    boolean added = false;
+                    if (off != null && !has(found.signals, off.ir)) {
+                        found.signals.add(off.ir);
+                        added = true;
                     }
+                    if (!has(found.signals, power.ir)) {
+                        found.signals.add(power.ir);
+                        added = true;
+                    }
+                    if (!added) continue;                              // the same codes as an earlier remote of this manufacturer
+                    keys++;
+                    String f = files.get(i);
+                    String what = (off != null ? off.name + ", then " : "") + power.name;
+                    found.button = found.button.isEmpty() ? what : found.button + "  /  " + what;
+                    String stem = f.substring(f.lastIndexOf('/') + 1).replaceAll("\\.ir$", "").replace('_', ' ');
+                    found.file = found.file.isEmpty() ? stem : found.file + ", " + stem;
                 }
             } catch (IOException e) {
                 failed = true;
@@ -289,6 +310,21 @@ public class IrFindActivity extends Activity {
                 if (callbacks != null) for (Runnable r : callbacks) r.run();
             });
         });
+    }
+
+    private static boolean has(List<Ir> list, Ir ir) {
+        for (Ir x : list) if (java.util.Arrays.equals(x.pattern(false), ir.pattern(false)) && x.carrierHz == ir.carrierHz) return true;
+        return false;
+    }
+
+    /** Sends the signals of a manufacturer one after the other with a pause in between. */
+    private void transmitAll(Candidate c) {
+        gap.removeCallbacksAndMessages(null);
+        for (int i = 0; i < c.signals.size(); i++) {
+            final Ir ir = c.signals.get(i);
+            if (i == 0) transmit(ir);
+            else gap.postDelayed(() -> transmit(ir), i * GAP_MS);
+        }
     }
 
     private void transmit(final Ir ir) {

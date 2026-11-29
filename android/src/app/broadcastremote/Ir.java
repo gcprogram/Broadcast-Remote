@@ -75,6 +75,29 @@ final class Ir {
         return new Ir(RAW, 0, 0, carrierHz, data.clone());
     }
 
+    /** The highest command a scan goes through (the low byte for 16-bit commands, which are scanned byte by byte). */
+    static long scanMax(String protocol) {
+        switch (protocol) {
+            case "RC5": return 0x3f;
+            case "RC5X": case "SIRC": case "SIRC15": case "SIRC20": return 0x7f;
+            default: return 0xff;
+        }
+    }
+
+    /**
+     * The same protocol and address with another command `low` (for 16-bit commands the low byte). If the high byte of this signal is the
+     * complement of its low byte (the usual NECext/Samsung form), it follows the new low byte, otherwise it is kept.
+     */
+    Ir withScanCommand(int low) {
+        long cmd = low;
+        if (command > 0xff) {
+            long hi = command >> 8;
+            boolean complement = hi == ((command & 0xff) ^ 0xff);
+            cmd = ((complement ? (low ^ 0xff) : hi) << 8) | low;
+        }
+        return of(protocol, address, cmd);
+    }
+
     boolean isRaw() {
         return protocol.equals(RAW);
     }

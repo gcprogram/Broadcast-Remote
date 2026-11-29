@@ -219,6 +219,25 @@ final class IrCatalog {
         return best;
     }
 
+    /** Is this key a real toggle (one key switches on and off), not only "on"? */
+    static boolean isToggle(FlipperIr.Entry e) {
+        return powerRank(e.name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "")) == 0;
+    }
+
+    /** The "off" key next to a plain "on" key (lamps and many cheap remotes have separate keys); null if there is none. */
+    static FlipperIr.Entry findOff(List<FlipperIr.Entry> entries) {
+        for (FlipperIr.Entry e : entries) {
+            if (e.ir == null) continue;
+            switch (e.name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "")) {
+                case "off": case "poweroff": case "lightoff": case "lightsoff": case "ledoff": case "turnoff": case "pwroff": case "switchoff":
+                    return e;
+                default:
+                    break;
+            }
+        }
+        return null;
+    }
+
     private static int powerRank(String n) {
         switch (n) {
             case "power": case "pwr": case "onoff": case "poweronoff": case "powertoggle": case "powerbutton": case "ontoggle":

@@ -72,8 +72,23 @@ public class EditActivity extends Activity {
         newMacro.setOnClickListener(v -> editMacro(null));
         root.addView(newMacro);
 
+        if (profile.isIr()) {
+            Button more = new Button(this);
+            more.setAllCaps(false);
+            more.setText("＋ Keys from another remote (catalog)");
+            more.setOnClickListener(v -> startActivity(new android.content.Intent(this, IrCatalogActivity.class)
+                    .putExtra(IrCatalogActivity.EXTRA_ADD_TO_ACTIVE, true)));
+            root.addView(more);
+            Button scan = new Button(this);
+            scan.setAllCaps(false);
+            scan.setText("＋ Find a missing key by trying commands");
+            scan.setOnClickListener(v -> startActivity(new android.content.Intent(this, IrScanActivity.class)));
+            root.addView(scan);
+        }
+
         LinearLayout add = new LinearLayout(this);
         add.setGravity(Gravity.CENTER_VERTICAL);
+        add.setVisibility(profile.isIr() ? View.GONE : View.VISIBLE);       // an infrared key needs a signal: it comes from the catalog or a search
         final EditText code = new EditText(this);
         code.setHint("new code, hex 00-ff");
         code.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -106,6 +121,16 @@ public class EditActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
         rebuild();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (rows != null) {                                  // keys may have been added by the catalog or the search meanwhile
+            Profile now = Controller.get(this).profile();
+            if (now != null) profile = now;
+            rebuild();
+        }
     }
 
     private int dp(int v) {
