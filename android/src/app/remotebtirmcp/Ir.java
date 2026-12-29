@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import java.util.Arrays;
 import java.util.Locale;

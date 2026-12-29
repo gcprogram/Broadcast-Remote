@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import android.Manifest;
 import android.app.Activity;

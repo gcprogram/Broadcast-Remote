@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * Checks infrared profiles (JSON round trip, catalog helpers) on a PC. Needs a real org.json on the class path (for example the
  * Robolectric android-all jar) in addition to the compiled app classes; see README "Tests".
- * Run: java -cp out:org.json-jar app.broadcastremote.IrProfileCheck [path of a Flipper-IRDB paths file]
+ * Run: java -cp out:org.json-jar app.remotebtirmcp.IrProfileCheck [path of a Flipper-IRDB paths file]
  */
 public class IrProfileCheck {
     private static int bad = 0;

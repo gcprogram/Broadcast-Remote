@@ -1,4 +1,4 @@
-"""Tool for Broadcast-Remote profiles.
+"""Tool for Remote-BT-IR-MCP profiles.
 
   python profile_tool.py packet  profile.json 01 0b        compute packets for codes (hex)
   python profile_tool.py check   profile.json capture.txt  check the computation against a capture

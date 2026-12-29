@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 /** Checks the payload engine against the packets captured from the original app (ZASJ047, codes 0-9). */
 public class PayloadCheck {

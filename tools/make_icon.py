@@ -100,9 +100,9 @@ def social_preview():
     icon = preview(420)
     img.paste(icon, (90, 110), icon)
     d = ImageDraw.Draw(img)
-    title = ImageFont.truetype(r"C:\Windows\Fonts\segoeuib.ttf", 76)
+    title = ImageFont.truetype(r"C:\Windows\Fonts\segoeuib.ttf", 66)
     sub = ImageFont.truetype(r"C:\Windows\Fonts\segoeui.ttf", 36)
-    d.text((560, 195), "Broadcast-Remote", font=title, fill=(255, 255, 255))
+    d.text((560, 195), "Remote-BT-IR-MCP", font=title, fill=(255, 255, 255))
     for i, line in enumerate(("Remote control for receive-only", "Bluetooth LE devices, from your phone", "or from an AI assistant (MCP)")):
         d.text((564, 310 + i * 52), line, font=sub, fill=(176, 196, 222))
     return img

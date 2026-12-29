@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -234,7 +234,7 @@ final class RemoteServer {
                     result.put("protocolVersion",
                             params != null ? params.optString("protocolVersion", "2025-03-26") : "2025-03-26");
                     result.put("capabilities", new JSONObject().put("tools", new JSONObject().put("listChanged", false)));
-                    result.put("serverInfo", new JSONObject().put("name", "broadcast-remote").put("version", "1.1"));
+                    result.put("serverInfo", new JSONObject().put("name", "remote-bt-ir-mcp").put("version", "1.1"));
                     result.put("instructions", "Controls a BLE device (broadcast, infrared or paired GATT device) through a profile. Call status first; "
                             + "always finish with off. profiles lists the remote controls the app can emulate, "
                             + "switch selects one; buttons lists the buttons (and macros, and sliders for set) of the active one.");

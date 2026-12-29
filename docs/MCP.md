@@ -6,10 +6,10 @@ then press the buttons of the active profile. It is **off by default** and has t
 time (*Menu → Remote control*).
 
 ```
-AI assistant / MCP client ──stdio──► bridge (pc/broadcast_remote_bridge.py)
+AI assistant / MCP client ──stdio──► bridge (pc/remote_bt_ir_mcp_bridge.py)
                                           │  HTTPS, POST /mcp, "Authorization: Bearer <token>"
                                           ▼
-                              Android phone: Broadcast-Remote app (remote control switched on)
+                              Android phone: Remote-BT-IR-MCP app (remote control switched on)
                                           │  Bluetooth LE advertising (the profile's packets)
                                           ▼
                               the receive-only device
@@ -69,23 +69,23 @@ Several remote controls can be emulated (one profile each). `profiles` lists the
 1. App: *Menu → Remote control*, switch on. The screen shows the address (`https://<phone-ip>:<port>/mcp`, default
    port 8443) and the **access token**. A foreground notification is shown while the server runs.
 2. The app creates a self-signed certificate and writes it to
-   `/sdcard/Android/data/app.broadcastremote/files/broadcast-remote-cert.pem`. Get it to the PC, for example
-   `adb pull` that file to `~/.broadcast-remote/cert.pem`, or use *Copy certificate (PEM)* and paste.
+   `/sdcard/Android/data/app.remotebtirmcp/files/remote-bt-ir-mcp-cert.pem`. Get it to the PC, for example
+   `adb pull` that file to `~/.remote-bt-ir-mcp/cert.pem`, or use *Copy certificate (PEM)* and paste.
    Get it again if the phone's IP address changes (the certificate is made for the addresses of the phone).
 3. Set the environment variables (the token is deliberately not part of any config file):
-   - `BROADCAST_REMOTE_TOKEN`: the token shown in the app
-   - `BROADCAST_REMOTE_URL`: the address shown in the app
-   - `BROADCAST_REMOTE_CERT`: optional, default `~/.broadcast-remote/cert.pem`
+   - `REMOTE_BT_IR_MCP_TOKEN`: the token shown in the app
+   - `REMOTE_BT_IR_MCP_URL`: the address shown in the app
+   - `REMOTE_BT_IR_MCP_CERT`: optional, default `~/.remote-bt-ir-mcp/cert.pem`
 4. Register the bridge as a stdio MCP server, see [.mcp.json.example](../.mcp.json.example). In Claude Code:
-   `claude mcp add broadcast-remote -- python /path/to/pc/broadcast_remote_bridge.py` (with the variables set).
+   `claude mcp add remote-bt-ir-mcp -- python /path/to/pc/remote_bt_ir_mcp_bridge.py` (with the variables set).
 
-*Menu → Remote control → New token* replaces the token; update `BROADCAST_REMOTE_TOKEN` afterwards.
+*Menu → Remote control → New token* replaces the token; update `REMOTE_BT_IR_MCP_TOKEN` afterwards.
 
 ## What the bridge is for
 
 Many MCP clients cannot talk to a server with a self-signed certificate, and you should not weaken TLS checking or
 add the phone's certificate to the operating system's trust store just for this. The bridge
-([pc/broadcast_remote_bridge.py](../pc/broadcast_remote_bridge.py), Python 3, standard library only) is a tiny
+([pc/remote_bt_ir_mcp_bridge.py](../pc/remote_bt_ir_mcp_bridge.py), Python 3, standard library only) is a tiny
 stdio MCP server: it reads JSON-RPC lines from the client, forwards each one as `POST` to the app, verifying the
 connection against *only* the certificate file you give it, adds the `Authorization: Bearer` header from the
 environment variable, and writes the reply back. If the phone is unreachable or the remote control is off, it
@@ -94,7 +94,7 @@ answers with a JSON-RPC error that says so. It has no other function and keeps n
 A client that can pin a certificate itself can skip the bridge and talk to `POST /mcp` directly:
 
 ```
-curl --cacert cert.pem -H "Authorization: Bearer $BROADCAST_REMOTE_TOKEN" -H "Content-Type: application/json" \
+curl --cacert cert.pem -H "Authorization: Bearer $REMOTE_BT_IR_MCP_TOKEN" -H "Content-Type: application/json" \
      -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status","arguments":{}}}' \
      https://192.168.1.20:8443/mcp
 ```
@@ -117,7 +117,7 @@ curl --cacert cert.pem -H "Authorization: Bearer $BROADCAST_REMOTE_TOKEN" -H "Co
 | Symptom | Likely cause |
 |---|---|
 | bridge: "Phone not reachable or remote control off" | remote control not switched on, phone asleep/other network, wrong URL, certificate no longer matches the phone's IP |
-| bridge: `HTTP 401 (wrong token?)` | `BROADCAST_REMOTE_TOKEN` differs from the one in the app (for example after *New token*) |
+| bridge: `HTTP 401 (wrong token?)` | `REMOTE_BT_IR_MCP_TOKEN` differs from the one in the app (for example after *New token*) |
 | app: server cannot start, port in use | another app (or an older version) holds the port; change the port in the remote control screen |
 | `send` returns "Error: Bluetooth is off ..." | switch Bluetooth on at the phone |
 | the device does nothing | wrong profile active, or wrong code; try the buttons in the app first |

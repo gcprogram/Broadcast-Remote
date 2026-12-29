@@ -1,12 +1,12 @@
 {
   "mcpServers": {
-    "broadcast-remote": {
+    "remote-bt-ir-mcp": {
       "type": "stdio",
       "command": "python",
-      "args": ["/path/to/Broadcast-Remote/pc/broadcast_remote_bridge.py"],
+      "args": ["/path/to/Remote-BT-IR-MCP/pc/remote_bt_ir_mcp_bridge.py"],
       "env": {
-        "BROADCAST_REMOTE_TOKEN": "${BROADCAST_REMOTE_TOKEN}",
-        "BROADCAST_REMOTE_URL": "https://192.168.1.20:8443/mcp"
+        "REMOTE_BT_IR_MCP_TOKEN": "${REMOTE_BT_IR_MCP_TOKEN}",
+        "REMOTE_BT_IR_MCP_URL": "https://192.168.1.20:8443/mcp"
       }
     }
   }

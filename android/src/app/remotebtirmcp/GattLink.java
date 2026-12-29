@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;

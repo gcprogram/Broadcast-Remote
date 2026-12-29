@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.broadcastremote">
+    package="app.remotebtirmcp">
 
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
@@ -17,7 +17,7 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
 
-    <application android:icon="@mipmap/ic_launcher" android:label="Broadcast Remote" android:allowBackup="false">
+    <application android:icon="@mipmap/ic_launcher" android:label="Remote-BT-IR-MCP" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true"
             android:screenOrientation="portrait">
             <intent-filter>

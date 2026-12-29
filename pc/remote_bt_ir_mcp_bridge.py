@@ -1,12 +1,12 @@
-"""stdio MCP bridge to the Broadcast-Remote app on the phone.
+"""stdio MCP bridge to the Remote-BT-IR-MCP app on the phone.
 
 An MCP client (for example Claude Code) starts this script as a local MCP server (stdio). Every request is
 forwarded to the app over HTTPS. The phone's certificate is checked here (only this one file is used as the trust
 anchor, nothing is added to the operating system's certificate store), and the token comes from the environment
-variable BROADCAST_REMOTE_TOKEN, so it is not stored in any file.
+variable REMOTE_BT_IR_MCP_TOKEN, so it is not stored in any file.
 
-Environment: BROADCAST_REMOTE_TOKEN (required), BROADCAST_REMOTE_URL (required, e.g. https://192.168.1.20:8443/mcp),
-BROADCAST_REMOTE_CERT (default ~/.broadcast-remote/cert.pem).
+Environment: REMOTE_BT_IR_MCP_TOKEN (required), REMOTE_BT_IR_MCP_URL (required, e.g. https://192.168.1.20:8443/mcp),
+REMOTE_BT_IR_MCP_CERT (default ~/.remote-bt-ir-mcp/cert.pem).
 """
 import json
 import os
@@ -15,13 +15,13 @@ import sys
 import urllib.error
 import urllib.request
 
-URL = os.environ.get("BROADCAST_REMOTE_URL", "")
-CERT = os.environ.get("BROADCAST_REMOTE_CERT", os.path.join(os.path.expanduser("~"), ".broadcast-remote", "cert.pem"))
-TOKEN = os.environ.get("BROADCAST_REMOTE_TOKEN", "")
+URL = os.environ.get("REMOTE_BT_IR_MCP_URL", "")
+CERT = os.environ.get("REMOTE_BT_IR_MCP_CERT", os.path.join(os.path.expanduser("~"), ".remote-bt-ir-mcp", "cert.pem"))
+TOKEN = os.environ.get("REMOTE_BT_IR_MCP_TOKEN", "")
 
 
 def log(text):
-    print("broadcast-remote-bridge: " + text, file=sys.stderr, flush=True)
+    print("remote-bt-ir-mcp-bridge: " + text, file=sys.stderr, flush=True)
 
 
 def forward(raw, context):
@@ -41,9 +41,9 @@ def main():
     sys.stdin.reconfigure(encoding="utf-8-sig")      # tolerates a byte order mark at the start
     sys.stdout.reconfigure(encoding="utf-8")
     if not TOKEN:
-        log("BROADCAST_REMOTE_TOKEN is not set")
+        log("REMOTE_BT_IR_MCP_TOKEN is not set")
     if not URL:
-        log("BROADCAST_REMOTE_URL is not set")
+        log("REMOTE_BT_IR_MCP_URL is not set")
     context = ssl.create_default_context(cafile=CERT)
     for line in sys.stdin:
         line = line.strip()

@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -95,7 +95,7 @@ final class Tls {
         id.ips = ips;
         File dir = c.getExternalFilesDir(null);
         if (dir != null) {
-            File f = new File(dir, "broadcast-remote-cert.pem");
+            File f = new File(dir, "remote-bt-ir-mcp-cert.pem");
             try (FileOutputStream o = new FileOutputStream(f)) {
                 o.write(pem.getBytes("US-ASCII"));
                 id.path = f.getAbsolutePath();

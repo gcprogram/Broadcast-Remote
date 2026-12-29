@@ -1,4 +1,4 @@
-"""Packet computation for Broadcast-Remote profiles (same logic as android/.../Payload.java).
+"""Packet computation for Remote-BT-IR-MCP profiles (same logic as android/.../Payload.java).
 
 A profile (JSON, see docs/PROFILE_FORMAT.md) describes either a template
     prefix + [code ^ xor] + CRC-16 (optional, two bytes big endian)

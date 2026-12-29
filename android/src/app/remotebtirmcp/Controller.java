@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;

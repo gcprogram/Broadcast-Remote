@@ -1,6 +1,6 @@
-<img src="docs/img/icon.png" width="96" align="right" alt="Broadcast-Remote app icon">
+<img src="docs/img/icon.png" width="96" align="right" alt="Remote-BT-IR-MCP app icon">
 
-# Broadcast-Remote
+# Remote-BT-IR-MCP
 
 An Android app that remote-controls **receive-only Bluetooth LE devices**: gadgets that never advertise a name,
 never accept a connection and simply listen for a broadcast packet from their original remote app. The phone sends
@@ -21,7 +21,7 @@ and does what the payload says. Nothing comes back. If you know the packet, any 
 - The **app** is the remote. Buttons send a *function code* (one byte); the profile turns it into the packet.
 - A **profile** says how to send (company ID, service UUIDs, repeat rate) and how to compute the packet for a code
   (a formula such as `prefix + (code xor k) + CRC-16`, or a table of complete packets).
-- The **bridge** ([pc/broadcast_remote_bridge.py](pc/broadcast_remote_bridge.py)) is optional and only needed to
+- The **bridge** ([pc/remote_bt_ir_mcp_bridge.py](pc/remote_bt_ir_mcp_bridge.py)) is optional and only needed to
   let an AI assistant or a script on a PC use the app; see [docs/MCP.md](docs/MCP.md).
 
 ![Workflow and use cases](docs/img/use-cases.svg)
@@ -38,11 +38,11 @@ and does what the payload says. Nothing comes back. If you know the packet, any 
 
 ```powershell
 cd android
-powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1   # -> android/broadcast-remote.apk
-adb install -r broadcast-remote.apk
+powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1   # signs with ../../Android_Signaturschluessel/debug.keystore, or add -TemporaryKey -> android/remote-bt-ir-mcp.apk
+adb install -r remote-bt-ir-mcp.apk
 ```
 
-`build.ps1` creates a debug keystore on first run (`android/debug.keystore`, not committed). Open the app, allow
+`build.ps1` uses the signing key shared by the apps of the workspace and stops if it is missing. Open the app, allow
 the Bluetooth permission, and you see the buttons of the built-in **video** profile (for the ZASJ047 device). Without a matching device
 nothing happens, which is the point of the next sections: put your own device in via a profile.
 
@@ -103,7 +103,7 @@ phones with an IR emitter (`ConsumerIrManager`, permission `TRANSMIT_IR`; check 
 ![Learn mode: phone B runs the original app, phone A records and derives a profile](docs/img/learn-mode.svg)
 
 A phone **cannot hear its own broadcasts**, nor read what another app on it sends, so you need two devices: phone A
-runs Broadcast-Remote in learn mode, phone B (or a tablet) runs the **original** remote app. A **hardware
+runs Remote-BT-IR-MCP in learn mode, phone B (or a tablet) runs the **original** remote app. A **hardware
 remote** works just as well if it sends its commands as Bluetooth LE advertisements (see Limitations). The device
 itself does not have to be present: the original app or remote broadcasts either way.
 
@@ -132,13 +132,13 @@ python tools/profile_tool.py check profile.json capture.txt
 Details: [docs/CAPTURE_GUIDE.md](docs/CAPTURE_GUIDE.md). Profile format: [docs/PROFILE_FORMAT.md](docs/PROFILE_FORMAT.md).
 Tests: `python -I -m unittest discover -s tests` and `tests/PayloadCheck.java` (checks the Java engine against the
 same captured packets). Infrared (needs a real org.json, for example the Robolectric `android-all` jar, on the class path):
-`javac -cp android.jar -d out android/src/app/broadcastremote/*.java tests/IrCheck.java tests/IrProfileCheck.java`, then run `app.broadcastremote.IrCheck`
-(patterns, Flipper reader; optionally with a folder of `.ir` files as argument) and `app.broadcastremote.IrProfileCheck` (profile JSON, catalog helpers).
+`javac -cp android.jar -d out android/src/app/remotebtirmcp/*.java tests/IrCheck.java tests/IrProfileCheck.java`, then run `app.remotebtirmcp.IrCheck`
+(patterns, Flipper reader; optionally with a folder of `.ir` files as argument) and `app.remotebtirmcp.IrProfileCheck` (profile JSON, catalog helpers).
 
 ## Control from a PC or an AI assistant
 
-Switch on *Remote control*, copy the token and the certificate, set `BROADCAST_REMOTE_TOKEN` and
-`BROADCAST_REMOTE_URL`, and register the bridge as a stdio MCP server ([.mcp.json.example](.mcp.json.example)).
+Switch on *Remote control*, copy the token and the certificate, set `REMOTE_BT_IR_MCP_TOKEN` and
+`REMOTE_BT_IR_MCP_URL`, and register the bridge as a stdio MCP server ([.mcp.json.example](.mcp.json.example)).
 The assistant gets four tools: `status`, `buttons`, `send(code)` and `off`. The bridge exists because many MCP
 clients cannot talk to a self-signed certificate; it pins the phone's certificate itself and takes the token from
 the environment, so neither the system trust store nor a config file is touched. Full description, security notes

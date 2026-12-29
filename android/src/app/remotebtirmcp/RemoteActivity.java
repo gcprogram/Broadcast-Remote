@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import android.Manifest;
 import android.app.Activity;
@@ -68,7 +68,7 @@ public class RemoteActivity extends Activity {
         tokenView.setTextIsSelectable(true);
         root.addView(tokenView);
         LinearLayout tokenRow = new LinearLayout(this);
-        tokenRow.addView(button("Copy token", v -> copy("Broadcast-Remote-Token", Config.token(this))));
+        tokenRow.addView(button("Copy token", v -> copy("Remote-BT-IR-MCP-Token", Config.token(this))));
         tokenRow.addView(button("New token", v -> {
             Config.newToken(this);
             refresh();
@@ -97,7 +97,7 @@ public class RemoteActivity extends Activity {
             if (RemoteService.identity == null) {
                 Toast.makeText(this, "Switch on once first", Toast.LENGTH_SHORT).show();
             } else {
-                copy("Broadcast-Remote-certificate", RemoteService.identity.pem);
+                copy("Remote-BT-IR-MCP-certificate", RemoteService.identity.pem);
             }
         })));
 
@@ -155,9 +155,9 @@ public class RemoteActivity extends Activity {
             s.append("\nCertificate fingerprint (SHA-256):\n").append(id.fingerprint).append("\n");
             if (id.path != null) s.append("\nCertificate file:\n").append(id.path).append("\n");
             s.append("\nOn the PC (see docs/MCP.md):\n")
-                    .append("1. adb pull ").append(id.path == null ? "<certificate file>" : id.path).append(" ~/.broadcast-remote/cert.pem\n")
-                    .append("2. Set BROADCAST_REMOTE_TOKEN (token above) and BROADCAST_REMOTE_URL (address above)\n")
-                    .append("3. Register pc/broadcast_remote_bridge.py as a stdio MCP server\n")
+                    .append("1. adb pull ").append(id.path == null ? "<certificate file>" : id.path).append(" ~/.remote-bt-ir-mcp/cert.pem\n")
+                    .append("2. Set REMOTE_BT_IR_MCP_TOKEN (token above) and REMOTE_BT_IR_MCP_URL (address above)\n")
+                    .append("3. Register pc/remote_bt_ir_mcp_bridge.py as a stdio MCP server\n")
                     .append("\nWithout Wi-Fi, over USB: adb forward tcp:").append(port).append(" tcp:").append(port)
                     .append(" and then use https://localhost:").append(port).append("/mcp\n");
         } else {

@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -15,7 +15,7 @@ import org.json.JSONObject;
 
 /** Foreground service: keeps the HTTPS/MCP server running. Only started explicitly in the app. */
 public class RemoteService extends Service {
-    static final String ACTION_STOP = "app.broadcastremote.STOP";
+    static final String ACTION_STOP = "app.remotebtirmcp.STOP";
     private static final String CHANNEL = "remote";
 
     static volatile boolean running = false;
@@ -129,7 +129,7 @@ public class RemoteService extends Service {
         PendingIntent pi = PendingIntent.getService(this, 0, stop, PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-                .setContentTitle("Broadcast Remote: remote control active")
+                .setContentTitle("Remote-BT-IR-MCP: remote control active")
                 .setContentText(url)
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Stop", pi).build())

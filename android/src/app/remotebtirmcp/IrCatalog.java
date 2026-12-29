@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import android.content.Context;
 
@@ -88,7 +88,7 @@ final class IrCatalog {
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
-        c.setRequestProperty("User-Agent", "broadcast-remote");
+        c.setRequestProperty("User-Agent", "remote-bt-ir-mcp");
         c.setRequestProperty("Accept", "application/vnd.github+json, text/plain");
         try {
             int code = c.getResponseCode();

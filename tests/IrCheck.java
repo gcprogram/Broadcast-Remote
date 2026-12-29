@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -11,8 +11,8 @@ import java.util.stream.Stream;
 
 /**
  * Checks the infrared pulse patterns and the Flipper .ir reader without Android.
- * Run: javac -d out android/src/app/broadcastremote/Ir.java android/src/app/broadcastremote/FlipperIr.java tests/IrCheck.java
- *      java -cp out app.broadcastremote.IrCheck [folder with .ir files for a smoke test]
+ * Run: javac -d out android/src/app/remotebtirmcp/Ir.java android/src/app/remotebtirmcp/FlipperIr.java tests/IrCheck.java
+ *      java -cp out app.remotebtirmcp.IrCheck [folder with .ir files for a smoke test]
  */
 public class IrCheck {
     private static int bad = 0;

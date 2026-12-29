@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import android.app.Activity;
 import android.graphics.Typeface;

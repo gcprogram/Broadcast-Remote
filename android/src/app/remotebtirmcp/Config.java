@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -11,7 +11,7 @@ final class Config {
     }
 
     static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences("broadcast-remote", Context.MODE_PRIVATE);
+        return c.getSharedPreferences("remote-bt-ir-mcp", Context.MODE_PRIVATE);
     }
 
     static String token(Context c) {

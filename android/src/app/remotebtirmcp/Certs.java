@@ -1,4 +1,4 @@
-package app.broadcastremote;
+package app.remotebtirmcp;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -74,7 +74,7 @@ final class Certs {
         serial[0] = (byte) ((serial[0] & 0x3f) | 0x40);      // positive, no leading zero byte
 
         byte[] name = tlv(0x30, tlv(0x31, tlv(0x30, tlv(0x06, new byte[]{0x55, 0x04, 0x03}),
-                tlv(0x0C, "Broadcast Remote".getBytes(StandardCharsets.UTF_8)))));
+                tlv(0x0C, "Remote-BT-IR-MCP".getBytes(StandardCharsets.UTF_8)))));
 
         ByteArrayOutputStream san = new ByteArrayOutputStream();
         for (String d : dnsNames) {
