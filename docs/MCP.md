@@ -23,6 +23,7 @@ AI assistant / MCP client ──stdio──► bridge (pc/broadcast_remote_bridg
 | `buttons` | none | JSON list of the buttons of the active profile, in the order of the app; with `example` (text) where the profile has one and `"macro": true` for a macro button |
 | `profiles` | none | JSON list of the profiles (remote controls) the app can emulate: `name`, `description`, `active`, `buttons` (count), `transport` (`ble` or `ir`) |
 | `switch` | `profile` (name as listed by `profiles`, case does not matter) | `Profile video active, 12 buttons (see buttons).`; switches the device off first. `Error: ...` for an unknown name |
+| `set` | `code`, `value` | moves a slider button (gatt profiles) to the position `value`; 0 is off; `buttons` lists the sliders with `slider.min/max/current/labels`. Reply e.g. `Speed = P3 (value 3)  ->  b20103ff  [mcp]` |
 | `send` | `code` (integer 0-255, or text such as `"0x11"`) | what was sent, for example `Code 0x05  ->  6d b6 43 ce 97 fe 42 7c e0 b8 2a  [mcp]`; repeated every second until another command or `off` |
 | `off` | none | `OFF ...`: sends the profile's off code for a short time, then stops advertising (or just stops, for a profile with a silent off) |
 

@@ -35,17 +35,28 @@ final class ProfileStore {
 
     /** Copies the bundled profiles if there is none yet. */
     static void ensureDefaults(Context c) {
+        // Every bundled profile is copied once (also after an update that brings a new one); a profile the user deleted stays deleted.
+        java.util.Set<String> done = new java.util.HashSet<>(Config.prefs(c).getStringSet("seeded", new java.util.HashSet<String>()));
         File[] files = dir(c).listFiles();
-        if (files != null && files.length > 0) return;
+        boolean first = done.isEmpty() && files != null && files.length > 0;   // installed before this was tracked: do not re-add the old ones
         try {
             String[] names = c.getAssets().list("profiles");
             if (names == null) return;
+            boolean changed = false;
             for (String n : names) {
+                if (done.contains(n)) continue;
+                done.add(n);
+                changed = true;
+                if (first) continue;
                 try (InputStream in = c.getAssets().open("profiles/" + n)) {
-                    save(c, Profile.parse(read(in)));
+                    Profile p = Profile.parse(read(in));
+                    if (!exists(c, p.name)) save(c, p);
+                } catch (IllegalArgumentException ignored) {
+                    // a broken bundled file is skipped
                 }
             }
-        } catch (IOException | IllegalArgumentException ignored) {
+            if (changed) Config.prefs(c).edit().putStringSet("seeded", done).apply();
+        } catch (IOException ignored) {
             // without a default profile the list stays empty, Setup shows that
         }
     }

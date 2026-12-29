@@ -102,6 +102,46 @@ button (except macros) carries its own signal in `ir`, and `off` is always silen
   same frame again; RC5/RC6 toggle bit changes with every new press).
 - *Menu → Find infrared remote (catalog)* builds such profiles from the [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) (CC0).
 
+## GATT profiles (paired devices that accept commands)
+
+`"transport": "gatt"` connects to a device that is paired with the phone and writes commands (hex strings of at most 20 bytes) to its
+GATT characteristics. There is no `advertising` and no `payload`. Example (a made-up lamp with a fan):
+
+```json
+{
+  "format": 1, "name": "Lamp", "transport": "gatt",
+  "gatt": { "deviceName": "LAMP-", "service": "fff0" },
+  "off": { "hex": ["b2000000aa", "b20100ff"] },
+  "buttons": [
+    { "code": "01", "label": "Brightness",
+      "slider": { "id": "bright", "min": 0, "max": 255, "template": "b200{bright}{warm}aa" } },
+    { "code": "02", "label": "Warmth",
+      "slider": { "id": "warm", "min": 0, "max": 255, "template": "b200{bright}{warm}aa" } },
+    { "code": "03", "label": "Fan",
+      "slider": { "id": "fan", "values": [0,1,2,3,4,5,6,7,9], "labelFormat": "P%d", "template": "b201{fan}ff" } },
+    { "code": "10", "label": "Info", "hex": "a000" }
+  ]
+}
+```
+
+| field | meaning |
+|---|---|
+| `gatt.deviceName` / `gatt.address` | name prefix or fixed address of the device (at least one). Bonded devices are tried first, then the app scans (15 s). |
+| `gatt.service` | the service (16-bit or full UUID). Every command is written to **all** writable characteristics of this service; notifications of the service are enabled and the last reply is shown in `status`. |
+| `off.hex` | commands (hex) sent for OFF and the auto-off, in this order |
+| button `hex` | a normal button: this command is sent once when it is pressed |
+| button `slider` | a slider button, see below. It cannot be pressed (and not used in a macro). |
+
+A **slider** has positions `0 .. n-1` (0 = off). `min`/`max` give the range of the value that is sent (the position is the value minus `min`);
+`values` instead lists the value for every position, which lets you skip steps the device does not handle reliably (above: the value 8 is
+skipped, so the position 8 sends the value 9 and is labelled `P8`). `labelFormat` is a Java format for the position (`P%d`).
+`template` is the command as hex; `{id}` is replaced by the current value of the slider with that id as two hex digits, so several sliders can
+share one command (above: `bright` and `warm` are two bytes of the same packet). A slider that was not moved yet counts as 0.
+Over MCP the position is the number that `set` takes.
+
+The connection is opened on the first command and kept until the profile is switched or Bluetooth is turned off. Commands sent while it is not
+ready wait (at most 12) and go out when it is. Like for the other transports the auto-off (`autoOffSeconds`) sends the `off.hex` commands.
+
 ## Learning a profile from captures
 
 `tools/profile_tool.py learn` reads lines `code packet` and tries, in this order: prefix + xor (no CRC), prefix + xor +

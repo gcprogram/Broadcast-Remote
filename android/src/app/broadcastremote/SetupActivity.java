@@ -117,11 +117,14 @@ public class SetupActivity extends Activity {
         for (String n : names) {
             RadioButton rb = new RadioButton(this);
             boolean infrared = false;
+            boolean gatt = false;
             try {
-                infrared = ProfileStore.load(this, n).isIr();
+                Profile lp = ProfileStore.load(this, n);
+                infrared = lp.isIr();
+                gatt = lp.isGatt();
             } catch (IOException | IllegalArgumentException ignored) {
             }
-            rb.setText(infrared ? n + "  (infrared)" : n);
+            rb.setText(infrared ? n + "  (infrared)" : gatt ? n + "  (paired device, GATT)" : n);
             rb.setTextSize(18);
             rb.setChecked(n.equals(active));
             rb.setOnClickListener(v -> activate(n));

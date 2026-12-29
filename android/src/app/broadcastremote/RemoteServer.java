@@ -31,6 +31,9 @@ final class RemoteServer {
 
         String off();
 
+        /** Moves the slider of a slider button (gatt profile) to a position; 0 = off. */
+        String set(int code, int position);
+
         String status();
 
         JSONArray buttons();
@@ -51,6 +54,13 @@ final class RemoteServer {
             + "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"code\":{\"type\":\"integer\",\"minimum\":0,"
             + "\"maximum\":255,\"description\":\"Data byte 0-255 (decimal, or text such as 0x11)\"}},"
             + "\"required\":[\"code\"]}},"
+            + "{\"name\":\"set\",\"description\":\"Moves a slider button of the active profile (profiles with transport gatt, for a paired "
+            + "device; buttons marks them with slider and gives min/max positions) to a position. 0 is off. The device is connected "
+            + "on first use, so the first command may wait a few seconds. Sliders keep their value until changed; off or the "
+            + "auto-off sets all to 0.\","
+            + "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"code\":{\"type\":\"integer\",\"minimum\":0,"
+            + "\"maximum\":255,\"description\":\"Code of the slider button\"},\"value\":{\"type\":\"integer\",\"minimum\":0,"
+            + "\"description\":\"Position, see max in buttons\"}},\"required\":[\"code\",\"value\"]}},"
             + "{\"name\":\"off\",\"description\":\"Switches the device off (sends the off code of the profile).\","
             + "\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
             + "{\"name\":\"status\",\"description\":\"Shows the active profile, whether something is running, the time until "
@@ -225,9 +235,9 @@ final class RemoteServer {
                             params != null ? params.optString("protocolVersion", "2025-03-26") : "2025-03-26");
                     result.put("capabilities", new JSONObject().put("tools", new JSONObject().put("listChanged", false)));
                     result.put("serverInfo", new JSONObject().put("name", "broadcast-remote").put("version", "1.1"));
-                    result.put("instructions", "Controls a BLE broadcast device through a profile. Call status first; "
+                    result.put("instructions", "Controls a BLE device (broadcast, infrared or paired GATT device) through a profile. Call status first; "
                             + "always finish with off. profiles lists the remote controls the app can emulate, "
-                            + "switch selects one; buttons lists the buttons (and macros) of the active one.");
+                            + "switch selects one; buttons lists the buttons (and macros, and sliders for set) of the active one.");
                     break;
                 case "ping":
                     break;
@@ -260,6 +270,18 @@ final class RemoteServer {
                     code = -1;
                 }
                 text = code < 0 || code > 255 ? "Error: code must be 0-255" : api.send(code);
+                break;
+            }
+            case "set": {
+                Object rc = args == null ? null : args.opt("code");
+                Object rv = args == null ? null : args.opt("value");
+                try {
+                    int c = rc instanceof Number ? ((Number) rc).intValue() : Integer.decode(String.valueOf(rc));
+                    int v = rv instanceof Number ? ((Number) rv).intValue() : Integer.decode(String.valueOf(rv));
+                    text = c < 0 || c > 255 || v < 0 ? "Error: code must be 0-255, value 0 or more" : api.set(c, v);
+                } catch (NumberFormatException e) {
+                    text = "Error: code and value must be numbers";
+                }
                 break;
             }
             case "off":

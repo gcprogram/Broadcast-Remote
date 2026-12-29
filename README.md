@@ -147,7 +147,8 @@ and troubleshooting: [docs/MCP.md](docs/MCP.md).
 ## Limitations
 
 - Receive-only devices send no feedback; neither the app nor an assistant can tell whether the device reacted.
-- Devices that the original app *connects* to (GATT) are out of scope, as are devices that need pairing.
+- Devices that need pairing are only supported through the **gatt** transport (a paired device that accepts written commands, see
+  [docs/PROFILE_FORMAT.md](docs/PROFILE_FORMAT.md)); there is no learn mode for it, the commands have to be known (for example from the original app).
 - Learn mode hears Bluetooth LE advertisements only. A hardware remote can be learned if it broadcasts (many
   simple Bluetooth LE remotes do while a button is pressed). Remotes that connect (GATT, HID keyboards), use infrared
   or a 433 MHz / proprietary 2.4 GHz radio cannot be captured (infrared remotes come from the catalog, see above), and neither can encrypted or rolling-code ones.

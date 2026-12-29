@@ -53,8 +53,46 @@ final class Profile {
         }
     }
 
+    /** Transport "gatt": connection to a paired device, commands are written to its characteristics. */
+    static final class Gatt {
+        String deviceName = "";     // name prefix of the device (bonded devices first, then a scan)
+        String address = "";        // or a fixed address
+        String service = "";        // full UUID of the service whose writable characteristics get the commands
+    }
+
+    /**
+     * A button that is a slider (gatt profiles): the command is the template with {id} replaced by the current value of every slider
+     * (two hex digits). Positions 0..positions()-1 are what the user and MCP choose; values[] maps a position to the value
+     * that is sent (to skip unreliable steps); without values the value is min + position.
+     */
+    static final class Slider {
+        String id = "";
+        int min = 0;
+        int max = 255;
+        int[] values;               // optional: value for each position
+        String template = "";
+        String labelFormat = "%d";  // label of a position, e.g. "P%d"
+
+        int positions() {
+            return values != null ? values.length : max - min + 1;
+        }
+
+        int valueAt(int position) {
+            int p = Math.max(0, Math.min(positions() - 1, position));
+            return values != null ? values[p] : min + p;
+        }
+
+        String label(int position) {
+            return String.format(Locale.ROOT, labelFormat, position);
+        }
+    }
+
     static final class Btn {
         static final int MAX_STEPS = 20;
+        /** Gatt profile: fixed command of this button as hex (null for sliders and macros). */
+        String gattHex;
+        /** Gatt profile: not null = this button is a slider. */
+        Slider slider;
         int code;
         String label;       // empty = show the hex code
         String icon;
@@ -93,11 +131,15 @@ final class Profile {
 
     static final String BLE = "ble";
     static final String IR = "ir";
+    static final String GATT = "gatt";
 
     String name = "";
     String description = "";
     /** BLE = sent as Bluetooth LE advertising (payload), IR = sent through the infrared emitter (each button has an Ir signal). */
     String transport = BLE;
+    Gatt gatt;
+    /** Gatt profile: commands (hex) that switch everything off. */
+    List<String> offHex = new ArrayList<>();
     int companyId = 255;
     List<String> serviceUuids = new ArrayList<>();
     boolean connectable = true;
@@ -115,6 +157,14 @@ final class Profile {
 
     boolean isIr() {
         return IR.equals(transport);
+    }
+
+    boolean isGatt() {
+        return GATT.equals(transport);
+    }
+
+    boolean isBle() {
+        return BLE.equals(transport);
     }
 
     int advertiseMode() {
@@ -176,9 +226,18 @@ final class Profile {
         p.name = o.optString("name", "").trim();
         if (p.name.isEmpty()) throw new IllegalArgumentException("\"name\" is missing");
         p.description = o.optString("description", "");
-        p.transport = oneOf(o.optString("transport", BLE), new String[]{BLE, IR}, "transport");
+        p.transport = oneOf(o.optString("transport", BLE), new String[]{BLE, IR, GATT}, "transport");
 
-        if (!p.isIr()) {
+        if (p.isGatt()) {
+            JSONObject g = o.optJSONObject("gatt");
+            if (g == null) throw new IllegalArgumentException("\"gatt\" is missing");
+            p.gatt = new Gatt();
+            p.gatt.deviceName = g.optString("deviceName", "").trim();
+            p.gatt.address = g.optString("address", "").trim();
+            if (p.gatt.deviceName.isEmpty() && p.gatt.address.isEmpty()) throw new IllegalArgumentException("gatt.deviceName or gatt.address is needed");
+            p.gatt.service = fullUuid(g.optString("service", ""));
+        }
+        if (p.isBle()) {
             JSONObject adv = o.optJSONObject("advertising");
             if (adv == null) throw new IllegalArgumentException("\"advertising\" is missing");
             p.companyId = adv.optInt("companyId", -1);
@@ -203,12 +262,21 @@ final class Profile {
         }
 
         JSONObject off = o.optJSONObject("off");
-        if (off != null) {
+        if (p.isGatt() && off != null) {
+            JSONArray hx = off.optJSONArray("hex");
+            if (hx != null) {
+                for (int i = 0; i < hx.length(); i++) {
+                    String h = hx.getString(i).trim();
+                    checkHex(h, "off.hex[" + i + "]");
+                    p.offHex.add(h);
+                }
+            }
+        } else if (off != null) {
             p.offSilent = off.optBoolean("silent", false);
             if (!p.offSilent || off.has("code")) p.offCode = code(off.opt("code"), "off.code");
             p.offSendMs = range(off.optInt("sendMs", 2000), 200, 30000, "off.sendMs");
         }
-        if (p.isIr()) p.offSilent = true;                       // infrared has no off signal: off just stops repeating
+        if (p.isIr() || p.isGatt()) p.offSilent = true;                       // infrared has no off signal: off just stops repeating
         p.autoOffSeconds = range(o.optInt("autoOffSeconds", 180), 5, 3600, "autoOffSeconds");
 
         JSONArray bs = o.optJSONArray("buttons");
@@ -219,6 +287,15 @@ final class Profile {
                 if (p.hasButton(c)) throw new IllegalArgumentException("Duplicate button: " + String.format("%02x", c));
                 Btn btn = new Btn(c, b.optString("label", ""), b.optString("icon", ""));
                 btn.example = b.optString("example", "").trim();
+                if (p.isGatt()) {
+                    String h = b.optString("hex", "").trim();
+                    JSONObject sj = b.optJSONObject("slider");
+                    if (sj != null) btn.slider = parseSlider(sj, "buttons[" + i + "].slider");
+                    else if (!h.isEmpty()) {
+                        checkHex(h, "buttons[" + i + "].hex");
+                        btn.gattHex = h;
+                    }
+                }
                 JSONObject irJson = b.optJSONObject("ir");
                 if (irJson != null) btn.ir = parseIr(irJson, "buttons[" + i + "].ir");
                 JSONArray steps = b.optJSONArray("macro");
@@ -245,6 +322,7 @@ final class Profile {
                 p.buttons.add(btn);
             }
             for (Btn b : p.buttons) {                           // a macro plays plain buttons only, no macros inside macros
+                if (p.isGatt() && !b.isMacro() && b.gattHex == null && b.slider == null) throw new IllegalArgumentException("Button " + b.caption() + " has no \"hex\" or \"slider\"");
                 if (p.isIr() && !b.isMacro() && b.ir == null) throw new IllegalArgumentException("Button " + b.caption() + " has no \"ir\" signal");
                 if (b.isMacro() && b.pressSteps() == 0) throw new IllegalArgumentException("Macro " + b.caption() + " has only pauses");
                 for (Step s : b.macro) {
@@ -252,11 +330,23 @@ final class Profile {
                     Btn target = p.button(s.code);
                     if (target == null) throw new IllegalArgumentException("Macro " + b.caption() + ": step " + String.format("%02x", s.code) + " is not a button");
                     if (target.isMacro()) throw new IllegalArgumentException("Macro " + b.caption() + ": step " + target.caption() + " is itself a macro");
+                    if (target.slider != null) throw new IllegalArgumentException("Macro " + b.caption() + ": step " + target.caption() + " is a slider");
                 }
             }
         }
 
-        if (!p.isIr()) {
+        if (p.isGatt()) {
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (Btn b : p.buttons) if (b.slider != null && !ids.add(b.slider.id)) throw new IllegalArgumentException("Duplicate slider id " + b.slider.id);
+            for (Btn b : p.buttons) {
+                if (b.slider == null) continue;
+                String t = b.slider.template;                       // every {name} must be a slider of this profile
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{([A-Za-z0-9_]+)\\}").matcher(t);
+                while (m.find()) if (!ids.contains(m.group(1))) throw new IllegalArgumentException("Slider " + b.slider.id + ": {" + m.group(1) + "} is not a slider id");
+                checkHex(expand(t, null), "slider " + b.slider.id + " template");
+            }
+        }
+        if (p.isBle()) {
             // Legacy advertising has 31 bytes: flags 3 + manufacturer data (4 + n) + UUID list (2 + 2 per 16-bit UUID)
             int size = (p.connectable ? 3 : 0) + 4 + maxPacketLength(p.payload);
             int uuid16 = 0;
@@ -307,6 +397,60 @@ final class Profile {
         return Payload.template(prefix, xor, crc);
     }
 
+    private static Slider parseSlider(JSONObject j, String where) throws JSONException {
+        Slider s = new Slider();
+        s.id = j.optString("id", "").trim();
+        if (!s.id.matches("[A-Za-z0-9_]+")) throw new IllegalArgumentException(where + ".id must be letters/digits");
+        s.template = j.optString("template", "").trim();
+        if (s.template.isEmpty()) throw new IllegalArgumentException(where + ".template is missing");
+        s.labelFormat = j.optString("labelFormat", "%d");
+        JSONArray v = j.optJSONArray("values");
+        if (v != null) {
+            if (v.length() < 2 || v.length() > 256) throw new IllegalArgumentException(where + ".values: 2-256 entries");
+            s.values = new int[v.length()];
+            for (int i = 0; i < s.values.length; i++) s.values[i] = range(v.getInt(i), 0, 255, where + ".values");
+        } else {
+            s.min = range(j.optInt("min", 0), 0, 255, where + ".min");
+            s.max = range(j.optInt("max", 255), s.min + 1, 255, where + ".max");
+        }
+        try {
+            s.label(0);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(where + ".labelFormat is invalid");
+        }
+        return s;
+    }
+
+    /** Replaces {id} in the template by the two-digit hex value of that slider (0 if unknown). */
+    static String expand(String template, Map<String, Integer> values) {
+        StringBuilder out = new StringBuilder();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{([A-Za-z0-9_]+)\\}").matcher(template);
+        int last = 0;
+        while (m.find()) {
+            out.append(template, last, m.start());
+            Integer v = values == null ? null : values.get(m.group(1));
+            out.append(String.format(Locale.ROOT, "%02x", v == null ? 0 : v));
+            last = m.end();
+        }
+        out.append(template.substring(last));
+        return out.toString();
+    }
+
+    /** Hex text -> bytes, at most 20 (one GATT write). */
+    static byte[] gattBytes(String hex) {
+        checkHex(hex, "hex");
+        String h = hex.replaceAll("\\s", "");
+        byte[] b = new byte[h.length() / 2];
+        for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);
+        return b;
+    }
+
+    private static void checkHex(String hex, String field) {
+        String h = hex.replaceAll("\\s", "");
+        if (h.isEmpty() || h.length() % 2 != 0 || h.length() > 40 || !h.matches("[0-9a-fA-F]+"))
+            throw new IllegalArgumentException(field + ": not hex or longer than 20 bytes");
+    }
+
     // ---------------------------------------------------------------- write JSON
 
     String toJson() {
@@ -316,7 +460,15 @@ final class Profile {
             o.put("name", name);
             if (!description.isEmpty()) o.put("description", description);
             if (isIr()) o.put("transport", IR);
-            if (!isIr()) {
+            if (isGatt()) {
+                o.put("transport", GATT);
+                JSONObject g = new JSONObject();
+                if (!gatt.deviceName.isEmpty()) g.put("deviceName", gatt.deviceName);
+                if (!gatt.address.isEmpty()) g.put("address", gatt.address);
+                g.put("service", gatt.service);
+                o.put("gatt", g);
+            }
+            if (isBle()) {
                 JSONObject adv = new JSONObject();
                 adv.put("companyId", companyId);
                 adv.put("serviceUuids", new JSONArray(serviceUuids));
@@ -352,7 +504,8 @@ final class Profile {
                 o.put("payload", pl);
             }
             JSONObject offJson = new JSONObject();
-            if (offSilent) offJson.put("silent", true);
+            if (isGatt()) offJson.put("hex", new JSONArray(offHex));
+            else if (offSilent) offJson.put("silent", true);
             else offJson.put("code", String.format(Locale.ROOT, "%02x", offCode)).put("sendMs", offSendMs);
             o.put("off", offJson);
             o.put("autoOffSeconds", autoOffSeconds);
@@ -363,6 +516,19 @@ final class Profile {
                 if (!b.icon.isEmpty()) j.put("icon", b.icon);
                 if (!b.example.isEmpty()) j.put("example", b.example);
                 if (b.ir != null) j.put("ir", irJson(b.ir));
+                if (b.gattHex != null) j.put("hex", b.gattHex);
+                if (b.slider != null) {
+                    Slider sl = b.slider;
+                    JSONObject sj = new JSONObject().put("id", sl.id).put("template", sl.template).put("labelFormat", sl.labelFormat);
+                    if (sl.values != null) {
+                        JSONArray va = new JSONArray();
+                        for (int v : sl.values) va.put(v);
+                        sj.put("values", va);
+                    } else {
+                        sj.put("min", sl.min).put("max", sl.max);
+                    }
+                    j.put("slider", sj);
+                }
                 if (b.isMacro()) {
                     JSONArray steps = new JSONArray();
                     for (Step s : b.macro) {

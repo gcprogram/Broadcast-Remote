@@ -88,7 +88,7 @@ public class EditActivity extends Activity {
 
         LinearLayout add = new LinearLayout(this);
         add.setGravity(Gravity.CENTER_VERTICAL);
-        add.setVisibility(profile.isIr() ? View.GONE : View.VISIBLE);       // an infrared key needs a signal: it comes from the catalog or a search
+        add.setVisibility(profile.isIr() || profile.isGatt() ? View.GONE : View.VISIBLE);       // an infrared key needs a signal: it comes from the catalog or a search
         final EditText code = new EditText(this);
         code.setHint("new code, hex 00-ff");
         code.setInputType(InputType.TYPE_CLASS_TEXT);

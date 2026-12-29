@@ -52,6 +52,7 @@ public class RemoteService extends Service {
             final Controller ctl = Controller.get(this);
             server = new RemoteServer(identity.context, port, () -> Config.token(this), new RemoteServer.Api() {
                 @Override public String send(int code) { return ctl.sendSync(code, "mcp"); }
+                @Override public String set(int code, int position) { return ctl.setSync(code, position, "mcp"); }
                 @Override public String off() { return ctl.sendSync(Controller.OFF, "mcp"); }
                 @Override public String status() { return ctl.describe(); }
                 @Override public JSONArray buttons() {
@@ -64,6 +65,15 @@ public class RemoteService extends Service {
                             if (!b.label.isEmpty()) o.put("label", b.label);
                             if (!b.example.isEmpty()) o.put("example", b.example);
                             if (b.isMacro()) o.put("macro", true);
+                            if (b.slider != null) {
+                                Profile.Slider s = b.slider;
+                                JSONObject so = new JSONObject().put("min", 0).put("max", s.positions() - 1)
+                                        .put("current", ctl.sliderPosition(b.code));
+                                JSONArray names = new JSONArray();
+                                for (int i = 0; i < s.positions(); i++) names.put(s.label(i));
+                                so.put("labels", names);
+                                o.put("slider", so);
+                            }
                             a.put(o);
                         }
                     } catch (Exception ignored) {

@@ -17,6 +17,9 @@ import android.os.Looper;
 import android.os.ParcelUuid;
 import android.os.SystemClock;
 
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
@@ -56,6 +59,12 @@ final class Controller {
     private int active = OFF;
     private long autoOffAt = 0;
     private String lastText = "Ready.";
+    // gatt transport
+    private GattLink link;
+    private String linkState = "not connected";
+    private String lastRx = "";
+    private final Map<String, Integer> sliderValues = new HashMap<>();   // slider id -> value last sent
+    private final Map<Integer, Integer> sliderPositions = new HashMap<>(); // button code -> position last set
 
     private Controller(Context ctx) {
         this.ctx = ctx;
@@ -114,7 +123,7 @@ final class Controller {
     /** Can the profile send right now: Bluetooth on for Bluetooth profiles, an infrared emitter for infrared profiles. */
     static boolean canSend(Context c, Profile p) {
         if (p != null && p.isIr()) return irAvailable(c);
-        return bluetoothOn(c);
+        return bluetoothOn(c);          // advertising and gatt both need Bluetooth
     }
 
     String describe() {
@@ -125,6 +134,19 @@ final class Controller {
         }
         if (!bluetoothOn(ctx)) return BT_OFF;
         if (p == null) return NO_PROFILE;
+        if (p != null && p.isGatt()) {
+            StringBuilder sb = new StringBuilder("Profile " + p.name + " (gatt): " + linkState);
+            if (active != OFF) sb.append(String.format(", active, auto-off in %d s", autoOffInSeconds()));
+            if (!sliderPositions.isEmpty()) {
+                sb.append("; sliders:");
+                for (Profile.Btn b : p.buttons) {
+                    Integer pos = b.slider == null ? null : sliderPositions.get(b.code);
+                    if (pos != null) sb.append(' ').append(b.caption()).append('=').append(b.slider.label(pos));
+                }
+            }
+            if (!lastRx.isEmpty()) sb.append("; last reply: ").append(lastRx);
+            return sb.toString();
+        }
         String head = "Profile " + p.name + ": ";
         return head + (active == OFF ? "off"
                 : String.format("active: code 0x%02x, auto-off in %d s", active, autoOffInSeconds()));
@@ -136,6 +158,7 @@ final class Controller {
         if (!bluetoothOn(ctx) && !(current != null && current.isIr())) {      // infrared does not need Bluetooth
             timer.removeCallbacksAndMessages(null);
             macroTimer.removeCallbacksAndMessages(null);
+            resetGatt();
             advertiser = null;
             callback = null;
             active = OFF;
@@ -173,7 +196,9 @@ final class Controller {
         if (p == null) return "Error: " + NO_PROFILE;
         Profile.Btn macro = fromMacro ? null : p.button(code);
         if (macro != null && macro.isMacro()) return playStep(p, macro, 0, source);
+        if (!p.isGatt() && link != null) resetGatt();          // another kind of profile: let go of the device
         if (p.isIr()) return sendIr(p, code, source, fromMacro);
+        if (p.isGatt()) return sendGatt(p, code, source);
         BluetoothAdapter adapter = ctx.getSystemService(BluetoothManager.class).getAdapter();
         if (adapter == null || !adapter.isEnabled()) {
             refreshBluetooth();
@@ -215,6 +240,118 @@ final class Controller {
         }
         return report((off ? "OFF" : String.format("Code 0x%02x", code))
                 + "  ->  " + hexSpaced(packet) + "  [" + source + "]");
+    }
+
+    // ---------------------------------------------------------------- gatt (paired device that accepts commands)
+
+    private void resetGatt() {
+        if (link != null) link.disconnect();
+        link = null;
+        sliderValues.clear();
+        sliderPositions.clear();
+        linkState = "not connected";
+        lastRx = "";
+    }
+
+    private GattLink link() {
+        if (link == null) {
+            link = new GattLink(ctx, new GattLink.Listener() {
+                @Override public void onLinkState(String text) {
+                    linkState = text;
+                    report(describe());
+                }
+
+                @Override public void onRx(byte[] data) {
+                    String h = hexSpaced(data).replace(" ", "");
+                    lastRx = h.startsWith("a000") && h.length() >= 12
+                            ? h + " (firmware " + h.substring(8, 10) + "." + h.substring(6, 8) + ", battery " + Integer.parseInt(h.substring(10, 12), 16) + "%)"
+                            : h;
+                    report(describe());
+                }
+            });
+        }
+        return link;
+    }
+
+    private String sendGatt(final Profile p, int code, String source) {
+        if (!bluetoothOn(ctx)) {
+            refreshBluetooth();
+            return "Error: " + BT_OFF;
+        }
+        if (code == OFF) return gattOff(p, source);
+        Profile.Btn b = p.button(code);
+        if (b == null) return fail(String.format("No button with code %02x.", code));
+        if (b.slider != null) return fail(String.format("Button %s is a slider: set a position (tool set), do not press it.", b.caption()));
+        if (b.gattHex == null) return fail(String.format("Button %s has no command.", b.caption()));
+        link().send(p.gatt, Profile.gattBytes(b.gattHex));
+        armGattAutoOff(p);
+        return report("GATT " + b.caption() + "  ->  " + b.gattHex + "  [" + source + "]");
+    }
+
+    /** Main thread. Sets the slider of the button to a position (0 = off). Values are clamped to the slider's range. */
+    String setSlider(int code, int position, String source) {
+        macroTimer.removeCallbacksAndMessages(null);
+        Profile p = profile();
+        if (p == null) return "Error: " + NO_PROFILE;
+        if (!p.isGatt()) return "Error: the active profile has no sliders.";
+        Profile.Btn b = p.button(code);
+        if (b == null || b.slider == null) return String.format("Error: code %02x is not a slider (see buttons).", code);
+        if (!bluetoothOn(ctx)) {
+            refreshBluetooth();
+            return "Error: " + BT_OFF;
+        }
+        Profile.Slider s = b.slider;
+        int pos = Math.max(0, Math.min(s.positions() - 1, position));
+        sliderValues.put(s.id, s.valueAt(pos));
+        sliderPositions.put(code, pos);
+        String hex = Profile.expand(s.template, sliderValues);
+        link().send(p.gatt, Profile.gattBytes(hex));
+        boolean any = false;
+        for (Integer v : sliderPositions.values()) if (v != null && v > 0) any = true;
+        active = any ? code : OFF;
+        if (any) armGattAutoOff(p);
+        else {
+            timer.removeCallbacksAndMessages(null);
+            autoOffAt = 0;
+        }
+        return report(String.format(Locale.ROOT, "%s = %s (value %d)  ->  %s  [%s]", b.caption(), s.label(pos), s.valueAt(pos), hex, source));
+    }
+
+    String setSync(final int code, final int position, final String source) {
+        if (Looper.myLooper() == Looper.getMainLooper()) return setSlider(code, position, source);
+        FutureTask<String> task = new FutureTask<>(() -> setSlider(code, position, source));
+        commands.post(task);
+        try {
+            return task.get(4, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return "Error: " + e;
+        }
+    }
+
+    /** Position the slider of this button was last set to (0 if never). */
+    int sliderPosition(int code) {
+        Integer v = sliderPositions.get(code);
+        return v == null ? 0 : v;
+    }
+
+    private String gattOff(Profile p, String source) {
+        timer.removeCallbacksAndMessages(null);
+        sliderValues.clear();
+        sliderPositions.clear();
+        active = OFF;
+        autoOffAt = 0;
+        if (link == null || !link.isReady()) return report("OFF  ->  device not connected, nothing to send  [" + source + "]");
+        for (String h : p.offHex) link().send(p.gatt, Profile.gattBytes(h));
+        return report("OFF  ->  " + (p.offHex.isEmpty() ? "nothing" : p.offHex.toString()) + "  [" + source + "]");
+    }
+
+    private void armGattAutoOff(final Profile p) {
+        timer.removeCallbacksAndMessages(null);
+        autoOffAt = SystemClock.elapsedRealtime() + p.autoOffSeconds * 1000L;
+        timer.postDelayed(() -> {
+            send(OFF, "auto");
+            report("Auto-off: " + p.autoOffSeconds + " s without a new command.");
+        }, p.autoOffSeconds * 1000L);
     }
 
     /**

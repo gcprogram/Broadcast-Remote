@@ -12,6 +12,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.view.View;
 
@@ -31,6 +32,9 @@ public class MainActivity extends Activity implements Controller.Listener {
     private TextView autoInfo;
     private LinearLayout grid;
     private final Map<Integer, Button> cells = new HashMap<>();
+    private final Map<Integer, SeekBar> bars = new HashMap<>();
+    private final Map<Integer, TextView> barLabels = new HashMap<>();
+    private boolean dragging;
     private final List<Button> controls = new ArrayList<>();      // everything that only sends while Bluetooth is on
 
     @Override
@@ -120,6 +124,7 @@ public class MainActivity extends Activity implements Controller.Listener {
         ticker.post(new Runnable() {
             @Override public void run() {
                 long s = ctl.autoOffInSeconds();
+                syncSliders();
                 autoInfo.setText(ctl.isOff() ? "" : "Auto-off in " + s + " s");
                 Profile now = ctl.profile();                // the remote control (MCP "switch") may have selected another profile
                 if (!(now == null ? "No profile" : now.name).contentEquals(profileName.getText())) rebuildGrid();
@@ -160,13 +165,22 @@ public class MainActivity extends Activity implements Controller.Listener {
             onState(Controller.NO_PROFILE, Controller.OFF);
             return;
         }
+        bars.clear();
+        barLabels.clear();
+        if (p.isGatt()) {                                       // sliders first, one row each
+            Ui.requestSend(this);
+            if (!Ui.hasScan(this)) Ui.requestScan(this);
+            for (final Profile.Btn b : p.buttons) if (b.slider != null) addSlider(b);
+        }
+        List<Profile.Btn> plain = new ArrayList<>();
+        for (Profile.Btn b : p.buttons) if (b.slider == null) plain.add(b);
         LinearLayout row = null;
-        for (int i = 0; i < p.buttons.size(); i++) {
+        for (int i = 0; i < plain.size(); i++) {
             if (i % COLUMNS == 0) {
                 row = new LinearLayout(this);
                 grid.addView(row);
             }
-            final Profile.Btn b = p.buttons.get(i);
+            final Profile.Btn b = plain.get(i);
             Button v = new Button(this);
             v.setAllCaps(false);
             v.setText(Ui.caption(b));
@@ -178,12 +192,61 @@ public class MainActivity extends Activity implements Controller.Listener {
             cells.put(b.code, v);
         }
         if (row != null) {                          // pad the last row so that all buttons have the same width
-            for (int i = p.buttons.size(); i % COLUMNS != 0; i++) {
+            for (int i = plain.size(); i % COLUMNS != 0; i++) {
                 View pad = new View(this);
                 pad.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(this, 88), 1));
                 row.addView(pad);
             }
         }
         onState(ctl.describe(), ctl.active());
+    }
+
+    /** A slider button: caption with the current position, a SeekBar that sends while it is dragged. */
+    private void addSlider(final Profile.Btn b) {
+        final Profile.Slider s = b.slider;
+        final TextView label = new TextView(this);
+        label.setTextSize(16);
+        label.setPadding(0, Ui.dp(this, 10), 0, 0);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(s.positions() - 1);
+        bar.setProgress(ctl.sliderPosition(b.code));
+        label.setText(b.caption() + ": " + s.label(bar.getProgress()));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            private long last;
+
+            @Override public void onProgressChanged(SeekBar x, int progress, boolean user) {
+                label.setText(b.caption() + ": " + s.label(progress));
+                long now = System.currentTimeMillis();
+                if (user && now - last > 120) {            // limit the rate of commands while dragging
+                    last = now;
+                    ctl.setSlider(b.code, progress, "app");
+                }
+            }
+
+            @Override public void onStartTrackingTouch(SeekBar x) { dragging = true; }
+
+            @Override public void onStopTrackingTouch(SeekBar x) {
+                dragging = false;
+                ctl.setSlider(b.code, x.getProgress(), "app");      // the final position always arrives
+            }
+        });
+        grid.addView(label);
+        grid.addView(bar);
+        bars.put(b.code, bar);
+        barLabels.put(b.code, label);
+    }
+
+    /** The remote control (MCP) may have moved a slider: show it. */
+    private void syncSliders() {
+        if (dragging) return;
+        Profile p = ctl.profile();
+        if (p == null) return;
+        for (Profile.Btn b : p.buttons) {
+            SeekBar bar = bars.get(b.code);
+            if (bar == null) continue;
+            int pos = ctl.sliderPosition(b.code);
+            if (bar.getProgress() != pos) bar.setProgress(pos);
+            bar.setEnabled(Controller.canSend(this, p));
+        }
     }
 }
